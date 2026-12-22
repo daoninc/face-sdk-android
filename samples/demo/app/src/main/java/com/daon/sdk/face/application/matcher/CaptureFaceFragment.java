@@ -61,7 +61,7 @@ public abstract class CaptureFaceFragment extends Fragment {
 	protected CaptureCallback callback;
 
 	protected DaonFace daonFace = null;
-	private int options = DaonFace.OPTION_QUALITY|DaonFace.OPTION_LIVENESS|DaonFace.OPTION_LIVENESS_BLINK|DaonFace.OPTION_DEVICE_POSITION|DaonFace.OPTION_RECOGNITION;
+	private int options = DaonFace.OPTION_QUALITY|DaonFace.OPTION_LIVENESS_V2|DaonFace.OPTION_LIVENESS_BLINK|DaonFace.OPTION_DEVICE_POSITION|DaonFace.OPTION_RECOGNITION;
 
 	protected Handler handler = new Handler();
 
@@ -105,7 +105,7 @@ public abstract class CaptureFaceFragment extends Fragment {
         blinkDetected = !daonFace.isOptionEnabled(DaonFace.OPTION_LIVENESS_BLINK);
 
 		// If the passive option is not set assume passive is true (detected)
-        passiveDetected = !daonFace.isOptionEnabled(DaonFace.OPTION_LIVENESS);
+        passiveDetected = !daonFace.isOptionEnabled(DaonFace.OPTION_LIVENESS_V2);
 	}
 
 	@Override
@@ -300,33 +300,25 @@ public abstract class CaptureFaceFragment extends Fragment {
 	private void onAnalysisAlert(Result result, int alert) {
 		switch (alert) {
 			case LivenessResult.ALERT_FACE_NOT_DETECTED:
-				setInfo(R.string.face_liveness_hmd_face_not_detected, R.color.white); break;
+				setInfo(R.string.face_liveness_face_not_detected, R.color.white); break;
 			case LivenessResult.ALERT_FACE_NOT_CENTERED:
-				setInfo(R.string.face_liveness_hmd_face_not_centered, R.color.white); break;
-			case LivenessResult.ALERT_MOTION_TOO_FAST:
-				setInfo(R.string.face_liveness_hmd_motion_too_fast, R.color.white); break;
-			case LivenessResult.ALERT_MOTION_SWING_TOO_FAST:
-				setInfo(R.string.face_liveness_hmd_motion_swing_too_fast, R.color.white); break;
-			case LivenessResult.ALERT_MOTION_TOO_FAR:
-				setInfo(R.string.face_liveness_hmd_motion_too_far, R.color.white); break;
-			case LivenessResult.ALERT_FACE_TOO_CLOSE_TO_EDGE:
-				setInfo(R.string.face_liveness_hmd_too_close_to_edge, R.color.white); break;
+				setInfo(R.string.face_liveness_face_not_centered, R.color.white); break;
 			case LivenessResult.ALERT_FACE_TOO_NEAR:
-				setInfo(R.string.face_liveness_hmd_too_near, R.color.white); break;
+				setInfo(R.string.face_liveness_too_near, R.color.white); break;
 			case LivenessResult.ALERT_FACE_TOO_FAR:
-				setInfo(R.string.face_liveness_hmd_too_far, R.color.white); break;
+				setInfo(R.string.face_liveness_too_far, R.color.white); break;
 			case LivenessResult.ALERT_LIVENESS_SPOOF:
-				setInfo(R.string.face_liveness_hmd_spoof, R.color.white); break;
+				setInfo(R.string.face_liveness_spoof, R.color.white); break;
 			case LivenessResult.ALERT_INSUFFICIENT_FACE_DATA:
-				setInfo(R.string.face_liveness_hmd_insufficient_face_data, R.color.white); break;
+				setInfo(R.string.face_liveness_insufficient_face_data, R.color.white); break;
 			case LivenessResult.ALERT_INSUFFICIENT_FRAME_DATA:
-				setInfo(R.string.face_liveness_hmd_insufficient_frame_data, R.color.white); break;
+				setInfo(R.string.face_liveness_insufficient_frame_data, R.color.white); break;
 			case LivenessResult.ALERT_FRAME_MISMATCH:
-				setInfo(R.string.face_liveness_hmd_frame_mismatch, R.color.white); break;
+				setInfo(R.string.face_liveness_frame_mismatch, R.color.white); break;
 			case LivenessResult.ALERT_NO_MOVEMENT_DETECTED:
-				setInfo(R.string.face_liveness_hmd_no_movement_detected, R.color.white); break;
+				setInfo(R.string.face_liveness_no_movement_detected, R.color.white); break;
 			case LivenessResult.ALERT_FACE_QUALITY:
-				setInfo(R.string.face_liveness_hmd_quality, R.color.white); break;
+				setInfo(R.string.face_liveness_quality, R.color.white); break;
 			case LivenessResult.ALERT_TIMEOUT:
 				setInfo(R.string.face_liveness_timeout, R.color.white); break;
 			case LivenessResult.ALERT_PERFORMANCE:
@@ -364,7 +356,7 @@ public abstract class CaptureFaceFragment extends Fragment {
 
 		if (event == LivenessResult.EVENT_SPOOF) {
 			stopCameraPreview();
-			captureFailed(R.string.face_liveness_hmd_spoof);
+			captureFailed(R.string.face_liveness_spoof);
 		} else {
 			onLivenessDetected(image, passiveDetected, blinkDetected);
 		}

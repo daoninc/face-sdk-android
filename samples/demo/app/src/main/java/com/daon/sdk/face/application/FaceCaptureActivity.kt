@@ -87,6 +87,7 @@ class FaceCaptureActivity : EdgeToEdgeActivity(), CameraFragment.CameraImageCall
 
             if (result.isTrackingFace) {
                 if (isQuality(result)) {
+                    binding.infoView.text = "Hold still"
                     synchronized(lock) {
                         frames += 1
                         if (frames > 10) {
@@ -102,6 +103,7 @@ class FaceCaptureActivity : EdgeToEdgeActivity(), CameraFragment.CameraImageCall
                     frames = 0
                     image = null
                 }
+                binding.infoView.text = "Make sure face is visible"
             }
         }
     }
@@ -131,12 +133,25 @@ class FaceCaptureActivity : EdgeToEdgeActivity(), CameraFragment.CameraImageCall
     }
 
     private fun getQualityMessage(result: Result) : String {
-
+        if (!result.isDeviceUpright) {
+            return "Hold device upright"
+        }
+        if (!result.qualityResult.hasFace()) {
+            return "Make sure face is visible"
+        }
         if (!result.qualityResult.isFaceCentered) {
             return "Make sure face is centered"
-        } else if (!result.qualityResult.hasAcceptableEyeDistance()) {
+        }
+        if (!result.qualityResult.hasAcceptableMaxEyeDistance()) {
+            return "Move further away"
+        }
+        if (!result.qualityResult.hasAcceptableEyeDistance()) {
             return "Move closer"
-        } else if (!result.qualityResult.hasAcceptableQuality()) {
+        }
+        if (!result.qualityResult.hasAcceptableSharpness()) {
+            return "Hold still"
+        }
+        if (!result.qualityResult.hasAcceptableQuality()) {
             val goodLighting = result.qualityResult.hasAcceptableExposure() &&
                     result.qualityResult.hasUniformLighting() &&
                     result.qualityResult.hasAcceptableGrayscaleDensity()
@@ -151,20 +166,16 @@ class FaceCaptureActivity : EdgeToEdgeActivity(), CameraFragment.CameraImageCall
 
     private fun getAlertMessage(alert: Int) : Int {
         return when (alert) {
-            LivenessResult.ALERT_FACE_NOT_DETECTED -> return R.string.face_liveness_hmd_face_not_detected
-            LivenessResult.ALERT_FACE_NOT_CENTERED -> return R.string.face_liveness_hmd_face_not_centered
-            LivenessResult.ALERT_MOTION_TOO_FAST -> return R.string.face_liveness_hmd_motion_too_fast
-            LivenessResult.ALERT_MOTION_SWING_TOO_FAST -> return R.string.face_liveness_hmd_motion_swing_too_fast
-            LivenessResult.ALERT_MOTION_TOO_FAR -> return R.string.face_liveness_hmd_motion_too_far
-            LivenessResult.ALERT_FACE_TOO_CLOSE_TO_EDGE -> return R.string.face_liveness_hmd_too_close_to_edge
-            LivenessResult.ALERT_FACE_TOO_NEAR -> return R.string.face_liveness_hmd_too_near
-            LivenessResult.ALERT_FACE_TOO_FAR -> return R.string.face_liveness_hmd_too_far
-            LivenessResult.ALERT_LIVENESS_SPOOF -> return R.string.face_liveness_hmd_spoof
-            LivenessResult.ALERT_INSUFFICIENT_FACE_DATA -> return R.string.face_liveness_hmd_insufficient_face_data
-            LivenessResult.ALERT_INSUFFICIENT_FRAME_DATA -> return R.string.face_liveness_hmd_insufficient_frame_data
-            LivenessResult.ALERT_FRAME_MISMATCH -> return R.string.face_liveness_hmd_frame_mismatch
-            LivenessResult.ALERT_NO_MOVEMENT_DETECTED -> return R.string.face_liveness_hmd_no_movement_detected
-            LivenessResult.ALERT_FACE_QUALITY -> return R.string.face_liveness_hmd_quality
+            LivenessResult.ALERT_FACE_NOT_DETECTED -> return R.string.face_liveness_face_not_detected
+            LivenessResult.ALERT_FACE_NOT_CENTERED -> return R.string.face_liveness_face_not_centered
+            LivenessResult.ALERT_FACE_TOO_NEAR -> return R.string.face_liveness_too_near
+            LivenessResult.ALERT_FACE_TOO_FAR -> return R.string.face_liveness_too_far
+            LivenessResult.ALERT_LIVENESS_SPOOF -> return R.string.face_liveness_spoof
+            LivenessResult.ALERT_INSUFFICIENT_FACE_DATA -> return R.string.face_liveness_insufficient_face_data
+            LivenessResult.ALERT_INSUFFICIENT_FRAME_DATA -> return R.string.face_liveness_insufficient_frame_data
+            LivenessResult.ALERT_FRAME_MISMATCH -> return R.string.face_liveness_frame_mismatch
+            LivenessResult.ALERT_NO_MOVEMENT_DETECTED -> return R.string.face_liveness_no_movement_detected
+            LivenessResult.ALERT_FACE_QUALITY -> return R.string.face_liveness_quality
             LivenessResult.ALERT_TIMEOUT -> return R.string.face_liveness_timeout
             LivenessResult.ALERT_PERFORMANCE -> return R.string.face_liveness_performance
             else -> R.string.state_analyzing

@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager
 import com.daon.sdk.face.Config
 import com.daon.sdk.face.LivenessResult
 import com.daon.sdk.face.Result
+import com.daon.sdk.face.application.R
 import com.daon.sdk.face.capture.CameraController
 import com.daon.sdk.face.capture.Liveness
 import com.daon.sdk.face.capture.Quality
@@ -52,6 +53,7 @@ class FaceCaptureViewModel(
         if (previewView != null)
             builder.setPreviewView(previewView)
 
+//        builder.setAssessmentDelay(1_000L)
         builder.setMedicalMaskDetection(false)
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
@@ -63,7 +65,7 @@ class FaceCaptureViewModel(
             builder.setCaptureQuality(Quality.Low)
 
         if (prefs.getBoolean("passive", false))
-            builder.setPassiveLiveness(Liveness.V1)
+            builder.setPassiveLiveness(Liveness.V2)
 
         if (prefs.getBoolean("blink", false))
             builder.setBlinkDetection(true)
@@ -71,7 +73,11 @@ class FaceCaptureViewModel(
         builder.setDeviceUprightDetection(true)
 
         val params = Bundle()
+//        params.putLong(Config.CAPTURE_ASSESSMENT_DELAY, 1_000L)
         params.putFloat(Config.BLINK_THRESHOLD, 0.1f)
+        //params.putInt(Config.QUALITY_THRESHOLD_EYE_DISTANCE_MAX, 250)
+        params.putFloat(Config.QUALITY_THRESHOLD_EYE_DISTANCE_MAX_RATIO, 0.34f)
+        params.putFloat(Config.QUALITY_THRESHOLD_CENTERED, 15.0f)
         builder.setParameters(params)
 
         // Listeners
@@ -89,7 +95,7 @@ class FaceCaptureViewModel(
             // The data can be submitted to the server for further processing.
             result.postValue(data)
         }.setFaceDetectionListener { result ->
-            var msg = getQualityMessage(result)
+            var msg = getCaptureMessage(result)
             val detected = getLivenessMessage(result)
             if (detected.isNotEmpty()) {
                 msg = "$msg\n\n$detected"
@@ -101,13 +107,38 @@ class FaceCaptureViewModel(
     }
 
 
-    private fun getQualityMessage(result: Result) : String {
-        if (!result.isDeviceUpright) {
+    private fun getCaptureMessage(result: Result) : String {
+        if (!result.hasCaptureData()) {
+            return getQualityMessage(result)
+        }
+
+        val app = getApplication<Application>()
+        return when (result.captureState) {
+            Result.CaptureState.CHECKS_FAILED -> getQualityMessage(
+                result, app.getString(R.string.face_capture_checks_failed)
+            )
+            Result.CaptureState.WAITING_FOR_LIVENESS -> app.getString(R.string.face_capture_waiting_for_liveness)
+            Result.CaptureState.PROCESSING -> app.getString(R.string.face_capture_hold_still)
+            // Capture approval is not confirmation that the photo or payload is ready.
+            Result.CaptureState.CAPTURE_REQUESTED -> app.getString(R.string.face_capture_processing)
+            Result.CaptureState.SUSPENDED -> app.getString(R.string.face_capture_portrait_required)
+            Result.CaptureState.UNKNOWN -> getQualityMessage(result)
+        }
+    }
+
+    private fun getQualityMessage(result: Result, fallback: String = "Look alive!") : String {
+        if (result.isPortraitRequired) {
+            return getApplication<Application>().getString(R.string.face_capture_portrait_required)
+        } else if (!result.isDeviceUpright) {
             return "Hold device upright"
         } else if (result.qualityResult.hasMask()) {
             return "Remove medical mask"
+        } else if (!result.qualityResult.hasFace()) {
+            return "No face detected"
         } else if (!result.qualityResult.isFaceCentered) {
             return "Keep face centered"
+        } else if (!result.qualityResult.hasAcceptableMaxEyeDistance()) {
+            return "Move device further away"
         } else if (!result.qualityResult.hasAcceptableEyeDistance()) {
             return "Move device closer"
         } else if (!result.qualityResult.hasAcceptableQuality()) {
@@ -127,7 +158,7 @@ class FaceCaptureViewModel(
             return "Move device further away"
         }
 
-        return "Look alive!"
+        return fallback
     }
 
     private fun getLivenessMessage(result: Result) : String {

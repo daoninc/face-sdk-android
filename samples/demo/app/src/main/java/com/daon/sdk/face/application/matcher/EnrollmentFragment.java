@@ -50,7 +50,7 @@ public class EnrollmentFragment extends CaptureFaceFragment {
         // Add blink detection, DaonFace.OPTION_LIVENESS_BLINK, if so desired
         
         setOptions(DaonFace.OPTION_QUALITY |
-                DaonFace.OPTION_LIVENESS |
+                DaonFace.OPTION_LIVENESS_V2 |
                 DaonFace.OPTION_RECOGNITION);
     }
 

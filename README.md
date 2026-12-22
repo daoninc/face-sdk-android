@@ -7,8 +7,6 @@ The SDK is made up of the following core features:
 - Face Quality Analysis
 - Passive Liveness Detection
 - Eye Blink Detection
-- Head Movement Detection (nod and shake)
-- Light Reflection Liveness Detection
 
 ## License
 The xProof Face SDK requires a license that is bound to an application identifier. This license may in turn embed licenses that are required for specific authenticators. Contact Daon Support or Sales to request a license.
@@ -19,14 +17,13 @@ The demo sample includes the following:
 
 - **Face/Passive/Blink** Provides a reference implementation of Best Practices using Passive Liveness and blink detection.
 - **Face/Passive V2** Demonstrates the Daon Passive Liveness V2 algorithm.
-- **Face/Quality/Live** Head Movement Detection (HMD), Blink and quality.
+- **Face/Quality/Live** Blink and quality.
 - **Face/Quality/Photo** Bitmap quality analysis.
-- **Face/CLR** How to use Light Reflection liveness detection.
 - **Face/Matching** An example of client based face enrollment and face matching using Passive Liveness and blink detection. 
 - **Face/Bitmap** Shows how to find faces in a photo/bitmap.
 - **Face Capture** Demonstrates how to capture a good image for enrollment or authentication using liveness and quality.
 - **Face/Custom Analyzer** Shows how to add a custom analyzer.
-- **IFP Capture** Demonstrates how to use the face Capture API to capture an image for enrollment and verification. The Capture API supports injection attack prevention when used in conjunction with the IdentityX server. 
+- **IAD Capture** Demonstrates how to use the face Capture API to capture an image for enrollment and verification. The Capture API supports injection attack prevention when used in conjunction with the IdentityX server. 
 
 ## SDK repository
 In your project-level build.gradle file, make sure to include the Daon Maven repository in your buildscript or allprojects sections.
@@ -48,16 +45,10 @@ DaonFace daonFace = new DaonFace(context, options);
 
 Where the options and corresponding dependencies are:
 
--   OPTION_LIVENESS_BLINK -- Blink detection
+- OPTION_LIVENESS_BLINK -- Blink detection
 
     Dependencies:<BR>
     `com.daon.sdk:face`
-
--   OPTION_LIVENESS -- Passive liveness V1
-
-    Dependencies:<BR>
-    `com.daon.sdk:face`<BR>
-    `com.daon.sdk:face-liveness`<BR>
 
 - OPTION_LIVENESS_V2 -- Passive liveness V2
 
@@ -70,12 +61,6 @@ Where the options and corresponding dependencies are:
   *com.daon.sdk:face-matcher*<BR>
   *com.daon.sdk:face-detector*
 
--   OPTION_LIVENESS_HMD -- Face nod and shake detection.
-
-    Dependencies:<BR>
-    `com.daon.sdk:face`<BR>
-    `com.daon.sdk:face-hmd`
-
 -   OPTION_QUALITY -- Face quality analysis.
 
     Dependencies:<BR>
@@ -87,13 +72,6 @@ Where the options and corresponding dependencies are:
 
     Dependencies:<BR>
     `com.daon.sdk:face`<BR>
-
--   OPTION_LIVENESS_CLR -- Colored Light Reflection liveness
-    detection.
-
-    Dependencies:<BR>
-    `com.daon.sdk:face`<BR>
-    `com.daon.sdk:face-clr`
 
 -   OPTION_RECOGNITION -- Face matching.
 
@@ -217,5 +195,4 @@ builder.setErrorListener( (exception) -> {
 cameraController = builder.build();
 ```
 
-See the [xProof Face SDK Documentation](https://developer.identityx-cloud.com/client/face/android/) for more information.    
-
+See the [xProof Face SDK Documentation](https://developer.identityx-cloud.com/client/face/android/) for more information.

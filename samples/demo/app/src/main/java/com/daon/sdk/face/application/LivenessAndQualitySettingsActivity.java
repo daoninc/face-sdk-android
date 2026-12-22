@@ -36,10 +36,6 @@ public class LivenessAndQualitySettingsActivity extends SettingsActivity {
             // updated to reflect the new value, per the Android Design
             // guidelines.
             bindPreferenceSummaryToValue(findPreference("pref_blink_threshold"));
-            bindPreferenceSummaryToValue(findPreference("pref_hmd_cutoff_value"));
-            bindPreferenceSummaryToValue(findPreference("pref_hmd_threshold"));
-            bindPreferenceSummaryToValue(findPreference("pref_hmd_time_limit_nod"));
-            bindPreferenceSummaryToValue(findPreference("pref_hmd_time_limit_shake"));
         }
     }
 

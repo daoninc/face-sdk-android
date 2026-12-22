@@ -35,7 +35,6 @@ public class PassiveLivenessV2SettingsActivity extends SettingsActivity {
             // to their values. When their values change, their summaries are
             // updated to reflect the new value, per the Android Design
             // guidelines.
-            bindPreferenceSummaryToValue(findPreference("pref_passive_security"));
             bindPreferenceSummaryToValue(findPreference("pref_delay"));
             bindPreferenceSummaryToValue(findPreference("pref_frames"));
         }

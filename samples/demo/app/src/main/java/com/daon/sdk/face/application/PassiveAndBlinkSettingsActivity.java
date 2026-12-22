@@ -29,13 +29,14 @@ public class PassiveAndBlinkSettingsActivity extends SettingsActivity {
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
 
-            addPreferencesFromResource(R.xml.settings_liveness_passive);
+            addPreferencesFromResource(R.xml.settings_liveness);
 
             // Bind the summaries of EditText settings
             // to their values. When their values change, their summaries are
             // updated to reflect the new value, per the Android Design
             // guidelines.
-            bindPreferenceSummaryToValue(findPreference("pref_passive_security"));
+            bindPreferenceSummaryToValue(findPreference("pref_delay"));
+            bindPreferenceSummaryToValue(findPreference("pref_frames"));
         }
     }
 

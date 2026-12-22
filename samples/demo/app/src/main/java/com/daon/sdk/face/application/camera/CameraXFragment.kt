@@ -9,7 +9,11 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.camera.core.*
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -30,6 +34,7 @@ class CameraXFragment : CameraFragment() {
     private var preview: Preview? = null
     private var imageAnalyzer: ImageAnalysis? = null
     private var camera: Camera? = null
+    private var bindGeneration = 0
 
     /** Blocking camera operations are performed using this executor */
     private lateinit var cameraExecutor: ExecutorService
@@ -37,6 +42,7 @@ class CameraXFragment : CameraFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
 
+        bindGeneration++
         // Shut down our background executor
         cameraExecutor.shutdown()
     }
@@ -74,23 +80,25 @@ class CameraXFragment : CameraFragment() {
     }
 
     /**
-     * Inflate camera controls and update the UI manually upon config changes to avoid removing
-     * and re-adding the view finder from the view hierarchy; this provides a seamless rotation
-     * transition on devices that support it.
-     *
-     * NOTE: The flag is supported starting in Android 8 but there still is a small flash on the
-     * screen for devices that run Android 9 or below.
+     * Rebind preview and analysis so CameraX target rotation and the shared
+     * viewport stay aligned with the display. Without this, landscape frames
+     * are scored against a different crop than the user sees.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (::viewFinder.isInitialized && viewFinder.isLaidOut && hasCameraPermissions())
+            bindCameraUseCases()
     }
 
 
     /** Declare and bind preview, capture and analysis use cases */
     @SuppressLint("UnsafeOptInUsageError")
     private fun bindCameraUseCases() {
+        if (!isAdded || !::viewFinder.isInitialized || viewFinder.display == null)
+            return
 
         val rotation = viewFinder.display.rotation
+        val generation = ++bindGeneration
 
         // Bind the CameraProvider to the LifeCycleOwner
         val cameraSelector = CameraSelector.Builder()
@@ -99,6 +107,8 @@ class CameraXFragment : CameraFragment() {
 
         val cameraProviderFuture = ProcessCameraProvider.getInstance(requireContext())
         cameraProviderFuture.addListener({
+            if (generation != bindGeneration || !isAdded)
+                return@addListener
 
             // CameraProvider
             val cameraProvider: ProcessCameraProvider = cameraProviderFuture.get()
@@ -127,6 +137,8 @@ class CameraXFragment : CameraFragment() {
             // Add delay to make sure the camera is ready. This should avoid dark frames
             // returned by some devices.
             Handler(Looper.getMainLooper()).postDelayed({
+                if (generation != bindGeneration)
+                    return@postDelayed
                 imageAnalyzer?.setAnalyzer(cameraExecutor) { image ->
 
                     callback.onImageAvailable(YUV(image.image))
@@ -138,9 +150,19 @@ class CameraXFragment : CameraFragment() {
             cameraProvider.unbindAll()
 
             try {
-                // A variable number of use-cases can be passed here -
-                // camera provides access to CameraControl & CameraInfo
-                camera = cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageAnalyzer)
+                val viewPort = viewFinder.viewPort
+                camera = if (viewPort != null) {
+                    cameraProvider.bindToLifecycle(
+                            this,
+                            cameraSelector,
+                            UseCaseGroup.Builder()
+                                    .setViewPort(viewPort)
+                                    .addUseCase(preview!!)
+                                    .addUseCase(imageAnalyzer!!)
+                                    .build())
+                } else {
+                    cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageAnalyzer)
+                }
 
             } catch(exc: Exception) {
                 Log.e("DAON", "Use case binding failed", exc)

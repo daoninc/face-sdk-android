@@ -11,7 +11,7 @@
             android:layout_height="wrap_content"
             android:padding="25dp"
             android:gravity="center"
-            android:text="Passive and Blink Liveness V1"
+            android:text="Passive and Blink Liveness"
             android:textAppearance="?android:attr/textAppearanceLarge"
             android:textStyle="bold"
             app:layout_constraintTop_toTopOf="parent"/>

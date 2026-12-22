@@ -74,26 +74,6 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/nodTextView"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_margin="5dp"
-            android:text=" NOD "
-            android:background="#22000000"
-            android:textColor="@color/colorDisabled"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/shakeTextView"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_margin="5dp"
-            android:text=" SHAKE "
-            android:background="#22000000"
-            android:textColor="@color/colorDisabled"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/maskTextView"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

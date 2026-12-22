@@ -12,6 +12,7 @@ import android.util.AttributeSet;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
+import com.daon.sdk.face.CameraTools;
 
 /**
  * Simple face tracker view
@@ -66,45 +67,36 @@ public class TrackerView extends SurfaceView {
         if (canvas == null)
             return;
 
-        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
-        canvas.drawColor(Color.TRANSPARENT);
-
-        if (!face.isEmpty()) {
-
-            RectF rect = new RectF();
-
-            if (width == 0 || height == 0) {
-                width = canvas.getWidth();
-                height = canvas.getHeight();
+        try {
+            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+            if (!face.isEmpty()) {
+                float viewWidth = width > 0 ? width : canvas.getWidth();
+                float viewHeight = height > 0 ? height : canvas.getHeight();
+                RectF rect = project(face, imageWidth, imageHeight, viewWidth, viewHeight);
+                rect.offset(x, y);
+                canvas.drawRect(rect, paint);
             }
-
-            if (height > width) {
-                // Canvas is in portrait orientation height > width
-                // The frame image size is in landscape
-                float yScale = height / imageWidth;
-                float xScale = width / imageHeight;
-
-                rect.left = x + width - face.right * xScale;
-                rect.top = y + face.top * yScale;
-                rect.right = rect.left + face.width() * xScale;
-                rect.bottom = rect.top + face.height() * yScale;
-
-
-            } else {
-                // TBD
-
-            }
-
-            canvas.drawRect(rect, paint);
+        } finally {
+            holder.unlockCanvasAndPost(canvas);
         }
-
-        holder.unlockCanvasAndPost(canvas);
     }
 
     public void setImageSize(float width, float height) {
-        imageWidth = width;
-        imageHeight = height;
+        setImageSize(width, height, CameraTools.getImageOrientation(getContext()));
+    }
+
+    public void setImageSize(float width, float height, int imageOrientation) {
+        boolean swap = imageOrientation == 90 || imageOrientation == 270;
+        imageWidth = swap ? height : width;
+        imageHeight = swap ? width : height;
+    }
+
+    static RectF project(Rect face, float imageWidth, float imageHeight,
+                         float viewWidth, float viewHeight) {
+        float xScale = viewWidth / imageWidth;
+        float yScale = viewHeight / imageHeight;
+        return new RectF(viewWidth - face.right * xScale, face.top * yScale,
+                viewWidth - face.left * xScale, face.bottom * yScale);
     }
 
 }
-

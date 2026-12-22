@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
 import android.hardware.Camera.Size;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,6 +31,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.daon.sdk.face.BitmapTools;
+import com.daon.sdk.face.Analysis;
 import com.daon.sdk.face.CameraView;
 import com.daon.sdk.face.Config;
 import com.daon.sdk.face.DaonFace;
@@ -49,11 +52,6 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 	private static final int height = 480;
 
 	private static final String PREF_BLINK_THRESHOLD = "pref_blink_threshold";
-	private static final String PREF_HMD_THRESHOLD = "pref_hmd_threshold";
-	private static final String PREF_HMD_TIME_LIMIT_NOD = "pref_hmd_time_limit_nod";
-	private static final String PREF_HMD_TIME_LIMIT_SHAKE = "pref_hmd_time_limit_shake";
-	private static final String PREF_HMD_CUTOFF_VALUE = "pref_hmd_cutoff_value";
-	private static final String PREF_HMD_CUTOFF_SWITCH = "pref_hmd_cutoff_switch";
 	private static final String PREF_QUALITY_MEASURES = "pref_quality_measures";
 	private static final String PREF_BEST_IMAGE = "pref_best_image";
 
@@ -64,14 +62,32 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 	private DaonFace faceSDK = null;
 	protected CameraView preview;
 
-	private boolean paused = false;
+	private volatile boolean paused = true;
 	private boolean showQualityMeasures = true;
-	private boolean showBestImage = true;
+	private volatile boolean showBestImage = true;
+	private Thread bestImageThread;
+	private DisplayManager displayManager;
+	private int imageOrientation = -1;
+	private volatile long previewGeneration;
+
+	private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+		@Override
+		public void onDisplayAdded(int displayId) {
+		}
+
+		@Override
+		public void onDisplayRemoved(int displayId) {
+		}
+
+		@Override
+		public void onDisplayChanged(int displayId) {
+			if (!paused && getWindowManager().getDefaultDisplay().getDisplayId() == displayId)
+				refreshDisplayOrientation();
+		}
+	};
 
 
 	private TextView blinkTextView;
-	private TextView nodTextView;
-	private TextView shakeTextView;
 	private TextView maskTextView;
 	private ImageView bestImageView;
 
@@ -90,7 +106,19 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 
 	// Keep images from the last 2 seconds, if possible
 	//
-	protected ScoreBuffer<YUV> scoreBuffer = new ScoreBuffer<>(20, 2000);
+	private static class PreviewImage {
+		final YUV image;
+		final int orientation;
+		final long generation;
+
+		PreviewImage(YUV image, int orientation, long generation) {
+			this.image = image;
+			this.orientation = orientation;
+			this.generation = generation;
+		}
+	}
+
+	private final ScoreBuffer<PreviewImage> scoreBuffer = new ScoreBuffer<>(20, 2000);
 
 	private TrackerView tracker;
 
@@ -106,8 +134,6 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 		layout.addView(preview);
 
 		blinkTextView = findViewById(R.id.blinkTextView);
-		nodTextView = findViewById(R.id.nodTextView);
-		shakeTextView = findViewById(R.id.shakeTextView);
 		maskTextView = findViewById(R.id.maskTextView);
 
 		bestImageView = findViewById(R.id.bestImageView);
@@ -118,19 +144,19 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 		centeredStatusButton = findViewById(R.id.centeredStatusButton);
 
 		blinkTextView.setTextColor(Color.GRAY);
-		nodTextView.setTextColor(Color.GRAY);
-		shakeTextView.setTextColor(Color.GRAY);
 		maskTextView.setTextColor(Color.GRAY);
 
 		pauseButton = findViewById(R.id.pauseButton);
 		pauseButton.setOnClickListener(v -> {
 
-			if (paused)
+			if (paused) {
+				paused = false;
 				startCameraPreview();
-			else
+			} else {
 				preview.stop();
-
-			paused = !paused;
+				paused = true;
+				stopBestImageThread();
+			}
 
 			pauseButton.setText(paused ? "Continue" : "Pause");
 		});
@@ -216,6 +242,9 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 		super.onResume();
 
 		paused = false;
+		displayManager = getSystemService(DisplayManager.class);
+		if (displayManager != null)
+			displayManager.registerDisplayListener(displayListener, handler);
 
 		// This is called the first time the Activity is started and
 		// when the screen is rotated. So watch out, since onCreate
@@ -227,7 +256,8 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 
 	@Override
 	protected void onPause() {
-
+		if (displayManager != null)
+			displayManager.unregisterDisplayListener(displayListener);
 		stop();
 		super.onPause();
 	}
@@ -240,6 +270,11 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 			faceSDK.stop();
 
 		paused = true;
+		previewGeneration++;
+		stopBestImageThread();
+		synchronized (scoreBuffer) {
+			scoreBuffer.clear();
+		}
 	}
 
 	private void applySettings() {
@@ -251,31 +286,15 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 		showBestImage = preferences.getBoolean(PREF_BEST_IMAGE, false);
 		if (showBestImage) {
 			bestImageView.setVisibility(View.VISIBLE);
-			new Thread(new BestImageThread()).start();
+			startBestImageThread();
 		} else {
+			stopBestImageThread();
 			bestImageView.setVisibility(View.GONE);
 		}
 
-		int distCutoff = -1;
-
-		boolean on = preferences.getBoolean(PREF_HMD_CUTOFF_SWITCH, false);
-		if (on) {
-			int value = Integer.parseInt(preferences.getString(PREF_HMD_CUTOFF_VALUE, Integer.toString(Config.DEFAULT_HMD_DISTANCE_CUTOFF)));
-			if (value < 0)
-				value = 0;
-			distCutoff = value;
-		}
-
-		String motionThreshold = preferences.getString(PREF_HMD_THRESHOLD, Float.toString(Config.DEFAULT_HMD_MOTION_THRESHOLD));
-		String timeLimitNod = preferences.getString(PREF_HMD_TIME_LIMIT_NOD, Integer.toString(Config.DEFAULT_HMD_TIME_LIMIT_NOD));
-		String timeLimitShake = preferences.getString(PREF_HMD_TIME_LIMIT_SHAKE, Integer.toString(Config.DEFAULT_HMD_TIME_LIMIT_SHAKE));
 		String blinkThreshold = preferences.getString(PREF_BLINK_THRESHOLD, Float.toString(Config.DEFAULT_BLINK_THRESHOLD));
 
 		Bundle config = new Bundle();
-		config.putInt(Config.HMD_DISTANCE_CUTOFF, distCutoff);
-		config.putFloat(Config.HMD_MOTION_THRESHOLD, Float.parseFloat(motionThreshold));
-		config.putInt(Config.HMD_TIME_LIMIT_NOD, Integer.parseInt(timeLimitNod));
-		config.putInt(Config.HMD_TIME_LIMIT_SHAKE, Integer.parseInt(timeLimitShake));
 		config.putFloat(Config.BLINK_THRESHOLD, Float.parseFloat(blinkThreshold));
 		config.putFloat(Config.QUALITY_THRESHOLD_RANGE, 10.0f);
 
@@ -357,7 +376,6 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 		// NOTE. Enabling all liveness options may be a bit too much for a device.
 		faceSDK = new DaonFace(this,
 				DaonFace.OPTION_LIVENESS_BLINK |
-						DaonFace.OPTION_LIVENESS_HMD |
 						DaonFace.OPTION_QUALITY |
 						DaonFace.OPTION_DEVICE_POSITION |
 						DaonFace.OPTION_MASK,
@@ -366,8 +384,6 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 		faceSDK.setConsolidateResults(true);
 
 		blinkTextView.setVisibility(View.VISIBLE);
-		nodTextView.setVisibility(View.VISIBLE);
-		shakeTextView.setVisibility(View.VISIBLE);
 
 		applySettings();
 	}
@@ -380,35 +396,75 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 
 		// Start camera preview
 		Size size = preview.start(this, width, height);
-
-		//faceSDK.setImageSize(size.width, size.height);
-		tracker.setImageSize(size.width, size.height);
+		refreshDisplayOrientation();
+		tracker.setImageSize(size.width, size.height, imageOrientation);
+		startBestImageThread();
 
 
 		// Set preview frame callback and start collecting frames.
 		// Frames are in the NV21 format YUV encoding.
 
 		preview.setPreviewFrameCallback((data, camera) -> {
-			if (data != null) {
-				faceSDK.analyze(new YUV(data,size.width, size.height))
-						.addAnalysisListener((result, image) -> {
-							tracker.setPosition(result.getRecognitionResult().getFaceRectangle());
-							update(image, result);
-						});
+			if (data != null && !paused) {
+				try {
+					Analysis analysis = faceSDK.analyze(new YUV(data,size.width, size.height));
+					updateDisplayOrientation(analysis.getImageOrientation());
+					long generation = previewGeneration;
+					analysis.addAnalysisListener((result, image) -> {
+						if (paused || generation != previewGeneration)
+							return;
+						Bundle resultData = result.getBundle();
+						String error = resultData.getString(Result.RESULT_ERROR_MESSAGE,
+								resultData.getString(Result.RESULT_ERROR));
+						int code = resultData.getInt(Result.RESULT_ERROR_CODE);
+						if (error != null || code != 0) {
+							stop();
+							showMessage(error != null ? error : "Face analysis failed with code " + code);
+							return;
+						}
+						tracker.setImageSize(size.width, size.height, analysis.getImageOrientation());
+						tracker.setPosition(result.getRecognitionResult().getFaceRectangle());
+						update(image, result, analysis.getImageOrientation(), generation);
+					});
+				} catch (RuntimeException error) {
+					stop();
+					showMessage(error.getMessage());
+				}
 			}
 		});
 	}
 
+	private void refreshDisplayOrientation() {
+		if (faceSDK == null)
+			return;
+		try {
+			faceSDK.refreshDisplayOrientation();
+			updateDisplayOrientation(faceSDK.getImageOrientation());
+		} catch (Exception error) {
+			stop();
+			showMessage(error.getMessage());
+		}
+	}
 
-	private void update(YUV image, Result result) {
+	private void updateDisplayOrientation(int nextOrientation) {
+		preview.updateDisplayOrientation(this);
+		if (imageOrientation == nextOrientation)
+			return;
+		imageOrientation = nextOrientation;
+		previewGeneration++;
+		synchronized (scoreBuffer) {
+			scoreBuffer.clear();
+		}
+		bestImageView.setImageDrawable(null);
+		tracker.setPosition(new Rect());
+		blinkTextView.setTextColor(Color.GRAY);
+		maskTextView.setTextColor(Color.GRAY);
+		lastAlert = 0;
+	}
+
+	private void update(YUV image, Result result, int orientation, long generation) {
 
 		final LivenessResult liveness = result.getLivenessResult();
-
-		if (liveness.isShake())
-			updateLabel(shakeTextView);
-
-		if (liveness.isNod())
-			updateLabel(nodTextView);
 
 		if (liveness.isBlink())
 			updateLabel(blinkTextView);
@@ -416,14 +472,14 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 		if (result.getQualityResult().hasMask())
 			updateLabel(maskTextView);
 
-		updateBestImage(image, result);
+		updateBestImage(image, result, orientation, generation);
 		updateQualityResult(result);
 		updateTrackerResult(result);
 
 		showAlert(liveness.getAlert());
 	}
 
-	private void updateBestImage(final YUV image, Result result) {
+	private void updateBestImage(final YUV image, Result result, int orientation, long generation) {
 
 		if (showBestImage) {
 
@@ -436,7 +492,8 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 				// Get the overall quality score for the frame:
 				// faceImageScore = EyesFoundConfidence * EyesOpenConfidence + GlobalScore
 
-				scoreBuffer.add(image, quality.getFaceImageScore());
+				if (image != null)
+					scoreBuffer.add(new PreviewImage(image, orientation, generation), quality.getFaceImageScore());
 
 			}
 		}
@@ -524,31 +581,42 @@ public class LivenessAndQualityActivity extends EdgeToEdgeActivity {
 	private int getMessage(int alert) {
 
 		switch (alert) {
-			case LivenessResult.ALERT_MOTION_TOO_FAST: 			return R.string.face_liveness_hmd_motion_too_fast;
-			case LivenessResult.ALERT_MOTION_SWING_TOO_FAST: 	return R.string.face_liveness_hmd_motion_swing_too_fast;
-			case LivenessResult.ALERT_MOTION_TOO_FAR: 			return R.string.face_liveness_hmd_motion_too_far;
-			case LivenessResult.ALERT_FACE_TOO_CLOSE_TO_EDGE: 	return R.string.face_liveness_hmd_too_close_to_edge;
-			case LivenessResult.ALERT_FACE_TOO_NEAR:			return R.string.face_liveness_hmd_too_near;
-			case LivenessResult.ALERT_FACE_TOO_FAR:				return R.string.face_liveness_hmd_too_far;
+			case LivenessResult.ALERT_FACE_TOO_NEAR:			return R.string.face_liveness_too_near;
+			case LivenessResult.ALERT_FACE_TOO_FAR:				return R.string.face_liveness_too_far;
 		}
 
 		return R.string.face_liveness_failed;
+	}
+
+	private void startBestImageThread() {
+		if (paused || !showBestImage || bestImageThread != null)
+			return;
+		bestImageThread = new Thread(new BestImageThread(), "face-best-image");
+		bestImageThread.start();
+	}
+
+	private void stopBestImageThread() {
+		if (bestImageThread != null) {
+			bestImageThread.interrupt();
+			bestImageThread = null;
+		}
 	}
 
 	private class BestImageThread implements Runnable {
 		@Override
 		public void run() {
 			try {
-				while (showBestImage) {
-
-					synchronized (this) {
-						wait(1000);
-					}
+				while (showBestImage && !paused) {
+					Thread.sleep(1000);
 
 					// Get image with highest score. Rotate to portrait and mirror the image.
-					final YUV best = scoreBuffer.getBest();
+					final PreviewImage best = scoreBuffer.getBest();
 					if (best != null) {
-						handler.post(() -> bestImageView.setImageBitmap(BitmapTools.rotate(best.toGrayscale(), preview.getDegreesToRotate(), true)));
+						handler.post(() -> {
+							if (showBestImage && !paused && best.generation == previewGeneration)
+								bestImageView.setImageBitmap(BitmapTools.rotate(
+										best.image.toGrayscale(), best.orientation, true));
+						});
 					}
 				}
 			} catch (OutOfMemoryError e) {

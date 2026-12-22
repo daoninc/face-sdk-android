@@ -21,8 +21,6 @@ import com.daon.sdk.face.YUV
 import com.daon.sdk.face.application.camera.CameraFragment
 import com.daon.sdk.face.application.camera.CameraFragmentFactory
 import com.daon.sdk.face.application.databinding.ActivityLivenessPassiveBlinkBinding
-import com.google.android.material.snackbar.Snackbar
-
 
 class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImageCallback {
 
@@ -37,7 +35,7 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
     private var allEventsDetected = 2
     private var eventsDetected = 0
 
-    private val sessionTimeout : Long = 7000L
+    private val sessionTimeout: Long = 20000L
     private var sessionTimer: CountDownTimer? = null
     private var sessionTimerStarted = false
 
@@ -57,7 +55,7 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
         setContentView(view)
 
         // settings are set to there default the first time the app runs (only)
-        UserPreferences.initialize(this, R.xml.settings_liveness_passive)
+        UserPreferences.initialize(this, R.xml.settings_liveness)
 
         try {
             daonFace = DaonFace(this)
@@ -71,9 +69,10 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
 
         // Update settings
         val config = Bundle()
-        val security = UserPreferences.instance().getInteger("pref_passive_security", 3)
-        if (security in 1..5)
-            config.putInt(Config.LIVENESS_SECURITY, security)
+        val preferences = UserPreferences.instance()
+        config.putInt(Config.LIVENESS_START_DELAY, preferences.getInteger("pref_delay", 0))
+        config.putInt(Config.LIVENESS_ANALYSIS_FRAME_COUNT, preferences.getInteger("pref_frames", 10))
+        config.putBoolean(Config.LIVENESS_TEMPLATE, preferences.getBoolean("pref_template", true))
 
         daonFace?.configuration = config
 
@@ -96,13 +95,12 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
 
     override fun onImageAvailable(image: YUV) {
 
-        if (pause)
-            return
+        if (pause) return
 
-        if (daonFace == null)
-            return
+        if (daonFace == null) return
 
-        daonFace!!.analyze(image)
+        daonFace!!
+            .analyze(image)
             .addAnalysisListener { result, _ ->
 
                 // If we have been tracking a face and now don't, then reset
@@ -127,11 +125,9 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
                 updateTracking(result)
             }
             .addEventDetectedListener { _, event, img ->
-
                 eventsDetected++
 
-                if (event == LivenessResult.EVENT_BLINK)
-                    updateLiveness(binding.blinkTextView, true)
+                if (event == LivenessResult.EVENT_BLINK) updateLiveness(binding.blinkTextView, true)
 
                 if (event == LivenessResult.EVENT_PASSIVE)
                     updateLiveness(binding.livenessTextView, true)
@@ -139,7 +135,6 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
                 if (event == LivenessResult.EVENT_SPOOF) {
                     updateLiveness(binding.livenessTextView, enable = false, spoof = true)
                     showMessage("Spoof", "Spoof attempt detected")
-
                 } else if (eventsDetected == allEventsDetected) {
 
                     vibrate()
@@ -147,42 +142,36 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
                     // If the user successfully passes passive liveness detection the
                     // best quality image from the frame buffer will be used to
                     // perform an authentication.
-                    
+
                     if (img != null)
                         showMessage("Success", "Passive liveness and blink detected.", img)
                     else
-                        showMessage("Image quality", "Passive liveness and blink were detected, " +
+                        showMessage(
+                            "Image quality",
+                            "Passive liveness and blink were detected, " +
                                 "but the image is not of sufficient quality. " +
-                                "Please make sure to keep your face centered")
+                                "Please make sure to keep your face centered",
+                        )
                 }
             }
     }
 
-    private fun isQualityImage(result: Result) : Boolean {
+    private fun isQualityImage(result: Result): Boolean {
         return result.qualityResult.hasAcceptableQuality() &&
-                result.qualityResult.hasAcceptableEyeDistance() &&
-                result.qualityResult.isFaceCentered
-
+            result.qualityResult.hasAcceptableEyeDistance() &&
+            result.qualityResult.isFaceCentered
     }
 
     private fun showPreview() {
         fragment = CameraFragmentFactory.getFragment(this)
 
         fragment?.let {
-            supportFragmentManager
-                .beginTransaction()
-                .replace(R.id.preview, it)
-                .commit()
+            supportFragmentManager.beginTransaction().replace(R.id.preview, it).commit()
         }
     }
 
     private fun removePreview() {
-        fragment?.let {
-            supportFragmentManager
-                .beginTransaction()
-                .remove(it)
-                .commit()
-        }
+        fragment?.let { supportFragmentManager.beginTransaction().remove(it).commit() }
         fragment = null
     }
 
@@ -192,38 +181,45 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
             if (!sessionTimerStarted) {
                 sessionTimerStarted = true
 
-                sessionTimer = object : CountDownTimer(sessionTimeout, 1000) {
-                    override fun onTick(millisUntilFinished: Long) {
-                        val seconds = (sessionTimeout - millisUntilFinished) / 1000 + 1
-                        val units = "s"
-                        binding.timeTextView.text = "$seconds$units"
-                    }
+                sessionTimer =
+                    object : CountDownTimer(sessionTimeout, 1000) {
+                            override fun onTick(millisUntilFinished: Long) {
+                                val seconds = (sessionTimeout - millisUntilFinished) / 1000 + 1
+                                val units = "s"
+                                binding.timeTextView.text = "$seconds$units"
+                            }
 
-                    override fun onFinish() {
-                        binding.timeTextView.text = ""
-                        showMessage("Timeout", "Liveness not detected")
-                    }
-                }.start()
+                            override fun onFinish() {
+                                binding.timeTextView.text = ""
+                                showMessage("Timeout", "Liveness not detected")
+                            }
+                        }
+                        .start()
             }
         }
     }
 
     private fun getQualityFeedback(result: Result): Int {
 
-        if (!result.qualityResult.hasUniformLighting()) return R.string.face_quality_non_uniform_lighting
-        else if (!result.qualityResult.hasAcceptableExposure()) return R.string.face_quality_exposure
+        if (!result.qualityResult.hasUniformLighting())
+            return R.string.face_quality_non_uniform_lighting
+        else if (!result.qualityResult.hasAcceptableExposure())
+            return R.string.face_quality_exposure
         else if (!result.qualityResult.hasAcceptableFaceAngle()) return R.string.face_quality_pose
         else if (result.qualityResult.eyeDistance < 90) return R.string.face_quality_too_small
         else if (result.qualityResult.eyeDistance > 200) return R.string.face_quality_too_large
-        else if (!result.qualityResult.hasAcceptableSharpness()) return R.string.face_quality_sharpness
+        else if (!result.qualityResult.hasAcceptableSharpness())
+            return R.string.face_quality_sharpness
         return 0
     }
 
-    @Synchronized private fun showMessage(title: String, message: String?) {
+    @Synchronized
+    private fun showMessage(title: String, message: String?) {
         showMessage(title, message, null)
     }
 
-    @Synchronized private fun showMessage(title: String, message: String?, image: YUV?) {
+    @Synchronized
+    private fun showMessage(title: String, message: String?, image: YUV?) {
 
         pause = true
 
@@ -251,12 +247,13 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
             builder.setView(view)
         }
 
-        builder.setPositiveButton("Try again") { _, _ ->  retry()}
+        builder.setPositiveButton("Try again") { _, _ -> retry() }
 
-        builder.setNeutralButton("Settings") {_, _ ->
-            startActivity(Intent(this, PassiveAndBlinkSettingsActivity::class.java)) }
+        builder.setNeutralButton("Settings") { _, _ ->
+            startActivity(Intent(this, PassiveAndBlinkSettingsActivity::class.java))
+        }
 
-        builder.setNegativeButton("Exit") {_, _ -> finish()}
+        builder.setNegativeButton("Exit") { _, _ -> finish() }
 
         dialog = builder.create()
         dialog?.show()
@@ -274,7 +271,8 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
         dialog.show()
     }
 
-    @Synchronized private fun reset() {
+    @Synchronized
+    private fun reset() {
 
         pause = false
         trackingFace = false
@@ -299,20 +297,18 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
     }
 
     private fun vibrate() {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-            manager.defaultVibrator
-        } else {
-            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        }
+        val vibrator =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                manager.defaultVibrator
+            } else {
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (vibrator.hasVibrator())
                 vibrator.vibrate(
-                    VibrationEffect.createOneShot(
-                        200,
-                        VibrationEffect.DEFAULT_AMPLITUDE
-                    )
+                    VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE)
                 )
         }
     }
@@ -327,9 +323,11 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
             enable -> {
                 status?.setTextColor(ContextCompat.getColor(this, R.color.colorEnabled))
             }
+
             spoof -> {
                 status?.setTextColor(ContextCompat.getColor(this, R.color.yellow))
             }
+
             else -> {
                 status?.setTextColor(Color.GRAY)
             }
@@ -343,13 +341,17 @@ class PassiveAndBlinkActivity : EdgeToEdgeActivity(), CameraFragment.CameraImage
         // Update face tracker status
         when {
             res.isTrackingFace -> binding.trackerStatusButton.setTextColor(okColor)
-            res.livenessResult.trackerStatus == LivenessResult.TRACKER_FACE_REFINDING -> binding.trackerStatusButton.setTextColor(Color.YELLOW)
+            res.livenessResult.trackerStatus == LivenessResult.TRACKER_FACE_REFINDING ->
+                binding.trackerStatusButton.setTextColor(Color.YELLOW)
+
             else -> binding.trackerStatusButton.setTextColor(Color.RED)
         }
 
         // Update quality status
         binding.qualityStatusButton.setTextColor(if (isQualityImage(res)) okColor else Color.RED)
-        binding.centeredStatusButton.setTextColor(if (res.qualityResult.isFaceCentered) okColor else Color.RED)
+        binding.centeredStatusButton.setTextColor(
+            if (res.qualityResult.isFaceCentered) okColor else Color.RED
+        )
 
         // Update position
         binding.positionStatusButton.setTextColor(if (res.isDeviceUpright) okColor else Color.RED)

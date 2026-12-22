@@ -18,5 +18,3 @@
 
 -dontwarn com.samsung.**
 -dontwarn com.daon.**
--dontwarn com.sensory.**
-

@@ -45,7 +45,7 @@ public class VerificationFragment extends CaptureFaceFragment {
     public VerificationFragment() {
 
         setOptions(DaonFace.OPTION_QUALITY |
-                DaonFace.OPTION_LIVENESS |
+                DaonFace.OPTION_LIVENESS_V2 |
                 DaonFace.OPTION_LIVENESS_BLINK |
                 DaonFace.OPTION_RECOGNITION);
     }
